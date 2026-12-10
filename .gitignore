@@ -1,0 +1,5 @@
+.build/
+.swiftpm/
+Package.resolved
+Examples/*/.build/
+Examples/*/Package.resolved
