@@ -171,6 +171,25 @@ public final class Phone: @unchecked Sendable {
         queue.async { self.startLocked() }
     }
 
+    /// Connects now unless the phone is registered or connecting: starts an idle or failed phone,
+    /// and a phone waiting to reconnect after losing its connection tries at once with its backoff
+    /// reset. Never tears down a working connection, so a call in progress is safe. For a call
+    /// push, and for an app that wants the phone running without restarting it.
+    public func reconnectNow() {
+        queue.async {
+            switch self.registration {
+            case .idle, .failed:
+                self.startLocked()
+            case .reconnecting:
+                guard !self.stopped, !self.connected else { return }
+                self.reconnectAttempt = 0
+                self.scheduleReconnect(after: 0)
+            default:
+                break
+            }
+        }
+    }
+
     /// Ends every call, unregisters and disconnects.
     public func stop() {
         queue.async { self.stopLocked() }

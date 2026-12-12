@@ -164,8 +164,8 @@ public final class VoiceKitCallKit: NSObject {
             }
             return
         }
-        let reg = phone.state.registration
-        if reg == .idle || reg == .failed { phone.start() }
+        // Idle, failed or waiting out a reconnect backoff: connect now, or the caller gives up first.
+        phone.reconnectNow()
         if let e = entry(callId: m.callId) {
             // The call got here before its push: CallKit already knows it. iOS still wants a
             // report, which fails harmlessly for a known call.

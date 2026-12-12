@@ -12,6 +12,10 @@ final class PhoneFlowTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        makePhone()
+    }
+
+    func makePhone(reconnectMinDelay: TimeInterval = 0.05) {
         media = FakeMediaEngine()
         var config = Phone.Configuration(tokenProvider: { [unowned self] in
             self.tokenCalls += 1
@@ -19,7 +23,7 @@ final class PhoneFlowTests: XCTestCase {
         })
         config.callbackQueue = DispatchQueue(label: "test.callbacks")
         config.displayName = "Agent One"
-        config.reconnectMinDelay = 0.05
+        config.reconnectMinDelay = reconnectMinDelay
         config.qualityInterval = 0
         phone = Phone(configuration: config, media: media, transport: { [unowned self] in
             let t = FakeTransport()
@@ -426,6 +430,32 @@ final class PhoneFlowTests: XCTestCase {
         waitUntil(phone) { t2.requests("INVITE").count == 1 }
         XCTAssertEqual(media.sessions[0].iceRestarts, 1)
         XCTAssertEqual(t2.requests("INVITE")[0].to?.tag, "fs1")
+    }
+
+    func testReconnectNowSkipsTheBackoff() {
+        phone.stop()
+        makePhone(reconnectMinDelay: 60)
+        register()
+        transport.drop()
+        waitUntil(phone) { self.phone.state.registration == .reconnecting }
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertEqual(transports.count, 1, "waits out its 60 s backoff")
+        phone.reconnectNow()
+        waitUntil(phone) { self.transports.count == 2 && self.transports[1].requests("REGISTER").count == 1 }
+    }
+
+    func testReconnectNowLeavesAWorkingPhoneAndItsCallAlone() throws {
+        let (call, _) = try connectedOutgoing()
+        phone.reconnectNow()
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertEqual(transports.count, 1)
+        XCTAssertEqual(call.info.status, .talking)
+        XCTAssertEqual(phone.state.registration, .registered)
+    }
+
+    func testReconnectNowStartsAnIdlePhone() {
+        phone.reconnectNow()
+        waitUntil(phone) { self.transports.last?.requests("REGISTER").count == 1 }
     }
 
     func testStopUnregisters() {
