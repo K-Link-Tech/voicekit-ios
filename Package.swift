@@ -23,5 +23,6 @@ let package = Package(
             path: "Sources/VoiceKit"
         ),
         .testTarget(name: "VoiceKitCoreTests", dependencies: ["VoiceKitCore"], path: "Tests/VoiceKitCoreTests"),
+        .testTarget(name: "VoiceKitTests", dependencies: ["VoiceKit", .product(name: "LiveKitWebRTC", package: "webrtc-xcframework")], path: "Tests/VoiceKitTests"),
     ]
 )

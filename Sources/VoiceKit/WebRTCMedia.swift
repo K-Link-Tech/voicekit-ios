@@ -71,10 +71,11 @@ final class WebRTCMediaSession: NSObject, MediaSession, LKRTCPeerConnectionDeleg
         let source = engine.factory.audioSource(with: LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
         let track = engine.factory.audioTrack(with: source, trackId: "vk-audio-\(UUID().uuidString.prefix(8))")
         self.track = track
-        let initArgs = LKRTCRtpTransceiverInit()
-        initArgs.direction = .sendRecv
-        initArgs.streamIds = ["vk"]
-        transceiver = pc.addTransceiver(with: track, init: initArgs)
+        // addTrack, not addTransceiver: an incoming offer only reuses a transceiver that addTrack
+        // created. One from addTransceiver stays unmatched, WebRTC adds a receive-only one, and the
+        // answer to every incoming call says a=recvonly (the caller hears nothing).
+        let sender = pc.add(track, streamIds: ["vk"])
+        transceiver = pc.transceivers.first { $0.sender.senderId == sender?.senderId }
     }
 
     // MARK: Offer / answer
