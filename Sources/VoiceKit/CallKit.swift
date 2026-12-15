@@ -297,11 +297,13 @@ extension VoiceKitCallKit: CXProviderDelegate {
         if let e = entry(action.callUUID) {
             provider.reportCall(with: e.uuid, updated: update(for: e.call?.number ?? "", name: e.call?.name))
         }
+        VoiceKitAudio.prepareForCall()
         action.fulfill()
     }
 
     public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         guard let e = entry(action.callUUID) else { return action.fail() }
+        VoiceKitAudio.prepareForCall()
         if let call = e.call { call.answer() } else { e.wish = .answer }
         action.fulfill()
     }

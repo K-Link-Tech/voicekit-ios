@@ -32,6 +32,20 @@ public enum VoiceKitAudio {
         LKRTCAudioSessionConfiguration.setWebRTC(config)
     }
 
+    /// Sets the audio session's category and mode for a call, without turning it on. Call it
+    /// before fulfilling CallKit's start or answer action (`VoiceKitCallKit` does): CallKit only
+    /// activates the session, and calls `didActivate`, when it is already set up for voice.
+    /// Without it, the first call answered after the app starts has no audio either way.
+    public static func prepareForCall() {
+        if LKRTCAudioSessionConfiguration.webRTC().category != AVAudioSession.Category.playAndRecord.rawValue {
+            configure()
+        }
+        let session = LKRTCAudioSession.sharedInstance()
+        session.lockForConfiguration()
+        defer { session.unlockForConfiguration() }
+        try? session.setConfiguration(LKRTCAudioSessionConfiguration.webRTC())
+    }
+
     /// Set to true when CallKit manages the audio session.
     public static var usesCallKit: Bool {
         get { LKRTCAudioSession.sharedInstance().useManualAudio }
