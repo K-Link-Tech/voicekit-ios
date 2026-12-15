@@ -57,6 +57,27 @@ public final class VoiceKitCallKit: NSObject {
     /// All state is confined to the main queue.
     private var entries: [Entry] = []
 
+    /// Calls CallKit refused (Do Not Disturb, a blocked number, too many calls, or a simulator
+    /// without CallKit), by VoiceKit call id. The call's push and its INVITE each come once, in
+    /// either order: whichever comes second must not report the call to CallKit again.
+    private var refused: Set<String> = []
+
+    private func refuse(_ callId: String?) {
+        guard let callId else { return }
+        refused.insert(callId)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.arrivalTimeout) { [weak self] in self?.refused.remove(callId) }
+    }
+
+    /// iOS ends the app if a VoIP push is not reported as a call, so a push that brings no call
+    /// to show is reported and ended at once.
+    private func reportAndEnd(completion: @escaping () -> Void) {
+        let uuid = UUID()
+        provider.reportNewIncomingCall(with: uuid, update: update(for: "", name: nil)) { [weak self] _ in
+            self?.provider.reportCall(with: uuid, endedAt: nil, reason: .remoteEnded)
+            completion()
+        }
+    }
+
     /// - Parameters:
     ///   - appName: shown by iOS in the call screen ("<app name> Audio").
     ///   - iconTemplate: a template image for the call screen's app button (40 by 40 points).
@@ -129,13 +150,15 @@ public final class VoiceKitCallKit: NSObject {
     private func reportIncoming(_ e: Entry, number: String, name: String?, completion: (() -> Void)? = nil) {
         entries.append(e)
         provider.reportNewIncomingCall(with: e.uuid, update: update(for: number, name: name)) { [weak self] error in
-            if error != nil, let self {
-                // Do Not Disturb, a blocked number, or too many calls: decline it.
+            if let error, let self {
+                // Do Not Disturb, a blocked number, or too many calls: decline it, once. If the
+                // call is still on its way, decline it when it arrives, without a second report.
+                self.phone.configuration.logger?("CallKit refused call \(e.callId ?? "?"): \(error)")
                 e.ended = true
                 e.timeout?.cancel()
                 self.entries.removeAll { $0 === e }
+                self.refuse(e.callId)
                 e.call?.reject()
-                if e.call == nil { e.wish = .decline }
             }
             completion?()
         }
@@ -154,14 +177,15 @@ public final class VoiceKitCallKit: NSObject {
     private func handlePush(_ payload: [AnyHashable: Any], completion: @escaping () -> Void) {
         // iOS ends the app if a VoIP push is not reported as a call, so every push becomes one.
         guard let m = PushMessage.parse(payload), m.isCall else {
-            let uuid = UUID()
-            provider.reportNewIncomingCall(with: uuid, update: update(for: "", name: nil)) { [weak self] _ in
-                self?.provider.reportCall(with: uuid, endedAt: nil, reason: .remoteEnded)
-                completion()
-            }
+            reportAndEnd(completion: completion)
             if let m = PushMessage.parse(payload), m.isCancel, let e = entry(callId: m.callId), e.call == nil {
                 finish(e, reason: m.reason == "answered" ? .answeredElsewhere : .remoteEnded)
             }
+            return
+        }
+        if refused.contains(m.callId) {
+            // CallKit already refused this call when its INVITE came first.
+            reportAndEnd(completion: completion)
             return
         }
         // Idle, failed or waiting out a reconnect backoff: connect now, or the caller gives up first.
@@ -208,6 +232,11 @@ extension VoiceKitCallKit: PKPushRegistryDelegate {
 
 extension VoiceKitCallKit: PhoneDelegate {
     public func phone(_ phone: Phone, incomingCall call: Call) {
+        if let id = call.callId, refused.contains(id) {
+            // CallKit already refused this call when its push came first.
+            call.reject()
+            return
+        }
         if let id = call.callId, let e = entry(callId: id), e.call == nil {
             e.call = call
             e.timeout?.cancel()

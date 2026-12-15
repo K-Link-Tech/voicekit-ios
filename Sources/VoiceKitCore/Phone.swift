@@ -36,7 +36,7 @@ public extension PhoneDelegate {
 /// A VoiceKit softphone: registers one extension over secure WebSocket and makes and takes
 /// calls. Thread-safe: call it from any thread.
 public final class Phone: @unchecked Sendable {
-    public static let sdkVersion = "0.1.0"
+    public static let sdkVersion = "0.1.3"
 
     public struct Configuration {
         /// Gets a fresh sdk-token from your backend. Called on `start()`, before each expiry and
