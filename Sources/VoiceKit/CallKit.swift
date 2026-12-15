@@ -120,6 +120,14 @@ public final class VoiceKitCallKit: NSObject {
         registry = r
     }
 
+    /// Sends PushKit's current VoIP token to VoiceKit again. Call it when the user signs back in
+    /// after `removePushToken()` in the same app run: PushKit does not report an unchanged token
+    /// again, so without it calls stop waking the app until it is relaunched.
+    public func refreshPushToken() {
+        guard let data = registry?.pushToken(for: .voIP) else { return }
+        phone.setPushToken(PushRegistration(token: PushRegistration.hex(data), appId: appId, platform: .apns, sandbox: sandbox))
+    }
+
     // MARK: Entries
 
     private func entry(_ uuid: UUID) -> Entry? { entries.first { $0.uuid == uuid } }
